@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Canlı izlenme</title>
+<style>
+:root{--bg:#0b1018;--card:#131b27;--line:#223044;--text:#e8eef6;--mute:#8a9bb2;--acc:#3ddc97;--blue:#61b0ff;--warn:#f5b84a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:1180px;margin:0 auto;padding:28px 20px 60px}
+h1{font-size:28px;margin:0}.sub{color:var(--mute);font-size:13px;margin:4px 0 22px}
+.login{max-width:360px;margin:16vh auto;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:28px}
+.login h1{font-size:22px;margin-bottom:6px}.login p{color:var(--mute);margin:0 0 18px;font-size:14px}
+input[type=password]{width:100%;padding:12px 14px;border-radius:10px;border:1px solid var(--line);background:#0d141e;color:var(--text);font-size:16px}
+button{cursor:pointer;border:0;border-radius:10px;padding:11px 16px;font-weight:600;font-size:15px;background:var(--acc);color:#05261a}
+.login button{width:100%;margin-top:12px}.err{color:#ff7b7b;font-size:13px;min-height:18px;margin-top:8px}
+label.rem{display:flex;gap:8px;align-items:center;color:var(--mute);font-size:13px;margin-top:10px}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.ghost{background:transparent;color:var(--mute);border:1px solid var(--line);padding:8px 12px;font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:16px}
+.ch{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px}
+.ch h2{margin:0 0 12px;font-size:18px;display:flex;justify-content:space-between;align-items:baseline}
+.ch h2 small{color:var(--mute);font-weight:400;font-size:12px}
+.nums{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.n{background:#0e1520;border:1px solid var(--line);border-radius:12px;padding:12px}
+.n span{display:block;color:var(--mute);font-size:12px}.n b{display:block;font-size:30px;line-height:1.15;margin-top:2px}
+.n b.up{color:var(--acc)}.n i{display:block;font-style:normal;color:var(--mute);font-size:11px;margin-top:2px}
+svg{display:block;width:100%;height:120px;margin:14px 0 4px}
+.axis{display:flex;justify-content:space-between;color:var(--mute);font-size:11px}
+h3{font-size:13px;color:var(--mute);font-weight:600;margin:16px 0 6px;text-transform:uppercase;letter-spacing:.04em}
+ol{margin:0;padding:0;list-style:none}li{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--line);font-size:13px}
+li a{color:var(--text);text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}li a:hover{color:var(--blue)}
+li b{color:var(--acc);white-space:nowrap}.empty{color:var(--mute);font-size:13px;padding:6px 0}
+.note{color:var(--warn);font-size:12px;margin-top:18px}
+.tabs{display:flex;gap:6px;margin:0 0 16px}.tabs button{background:#0e1520;color:var(--mute);border:1px solid var(--line);padding:7px 12px;font-size:13px}
+.tabs button.on{background:var(--acc);color:#05261a;border-color:var(--acc)}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+const DATA_URL="https://raw.githubusercontent.com/safakcavas/shorts-canli/data/data.enc";
+const H=3600, fmt=new Intl.NumberFormat("tr-TR");
+const tm=new Intl.DateTimeFormat("tr-TR",{timeZone:"Europe/Istanbul",hour:"2-digit",minute:"2-digit"});
+const dm=new Intl.DateTimeFormat("tr-TR",{timeZone:"Europe/Istanbul",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
+const app=document.getElementById("app");
+let state=null, pw=null, win=48;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+function store(k,v){try{v===null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch{}}
+function load(k){try{return localStorage.getItem(k)}catch{return null}}
+
+async function decrypt(blob,password){
+  const base=await crypto.subtle.importKey("raw",new TextEncoder().encode(password),"PBKDF2",false,["deriveKey"]);
+  const key=await crypto.subtle.deriveKey({name:"PBKDF2",salt:b64(blob.salt),iterations:blob.iter||200000,hash:"SHA-256"},base,{name:"AES-GCM",length:256},false,["decrypt"]);
+  const plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:b64(blob.iv)},key,b64(blob.ct));
+  return JSON.parse(new TextDecoder().decode(plain));
+}
+async function fetchData(password){
+  const r=await fetch(DATA_URL+"?t="+Date.now(),{cache:"no-store"});
+  if(!r.ok)throw new Error(r.status===404?"Henüz ölçüm yok. İlk ölçüm birkaç dakika içinde gelir.":"Veri alınamadı ("+r.status+").");
+  const blob=await r.json();
+  try{return await decrypt(blob,password)}catch{throw new Error("Şifre yanlış.")}
+}
+
+function loginView(msg=""){
+  app.innerHTML=`<form class="login" id="f"><h1>Canlı izlenme</h1><p>Shorts kanalları · son 60 dakika ve son 48 saat</p>
+  <input type="password" id="p" placeholder="Şifre" autocomplete="current-password" autofocus>
+  <label class="rem"><input type="checkbox" id="r" checked> Bu cihazda hatırla</label>
+  <button>Gir</button><div class="err">${esc(msg)}</div></form>`;
+  document.getElementById("f").onsubmit=async e=>{
+    e.preventDefault();const p=document.getElementById("p").value;if(!p)return;
+    const btn=e.target.querySelector("button");btn.disabled=true;btn.textContent="Açılıyor…";
+    try{state=await fetchData(p);pw=p;if(document.getElementById("r").checked)store("canli-pw",p);render();}
+    catch(err){loginView(err.message)}
+  };
+}
+
+// views of channel at the latest point at or before time t (null if none)
+function totalAt(points,key,t){
+  for(let i=points.length-1;i>=0;i--){const c=points[i].c[key];if(points[i].at<=t&&c)return {at:points[i].at,c};}
+  return null;
+}
+const sum=c=>Object.values(c).reduce((a,b)=>a+b,0);
+function delta(points,key,seconds){
+  const last=[...points].reverse().find(p=>p.c[key]);if(!last)return null;
+  let base=totalAt(points,key,last.at-seconds), partial=false;
+  if(!base){base=points.find(p=>p.c[key]);partial=true;base={at:base.at,c:base.c[key]};}
+  const now=last.c[key];
+  // only count videos present in both (new uploads start from their first measurement)
+  let d=0;const per=[];
+  for(const [id,v] of Object.entries(now)){const b=base.c[id];const inc=b===undefined?0:Math.max(0,v-b);d+=inc;if(inc>0)per.push([id,inc]);}
+  per.sort((a,b)=>b[1]-a[1]);
+  return {d,span:last.at-base.at,partial:partial||last.at-base.at<seconds*0.9,per,last};
+}
+function spanText(s){if(s<60)return "tek ölçüm";const h=Math.floor(s/H),m=Math.round(s%H/60);return h?`${h} sa ${m} dk`:`${m} dk`;}
+
+function chart(points,key){
+  const now=points.at(-1)?.at||0, from=now-win*H;
+  const pts=points.filter(p=>p.c[key]&&p.at>=from);
+  if(pts.length<2)return `<svg viewBox="0 0 300 120"><text x="150" y="64" fill="#8a9bb2" font-size="12" text-anchor="middle">Grafik için en az iki ölçüm gerekiyor</text></svg>`;
+  // new views per interval
+  const bars=[];for(let i=1;i<pts.length;i++){let d=0;for(const [id,v] of Object.entries(pts[i].c[key])){const b=pts[i-1].c[key][id];if(b!==undefined)d+=Math.max(0,v-b);}bars.push([pts[i].at,d,pts[i].at-pts[i-1].at]);}
+  const max=Math.max(1,...bars.map(b=>b[1]));const W=300,Hh=110;
+  const rects=bars.map(([at,d,dt])=>{const x=(at-dt-from)/(win*H)*W,w=Math.max(1,dt/(win*H)*W-0.6),h=d/max*Hh;return `<rect x="${x.toFixed(2)}" y="${(Hh-h+5).toFixed(2)}" width="${w.toFixed(2)}" height="${h.toFixed(2)}" rx="1" fill="#3ddc97"><title>${tm.format(at*1000)} · +${fmt.format(d)}</title></rect>`}).join("");
+  return `<svg viewBox="0 0 300 120" preserveAspectRatio="none">${rects}<line x1="0" x2="300" y1="115" y2="115" stroke="#223044"/></svg>
+  <div class="axis"><span>${dm.format(from*1000)}</span><span>en yüksek +${fmt.format(max)} / ölçüm</span><span>${tm.format(now*1000)}</span></div>`;
+}
+function topList(meta,per){
+  if(!per.length)return `<div class="empty">Bu sürede artış yok.</div>`;
+  return `<ol>${per.slice(0,5).map(([id,n])=>`<li><a href="https://youtube.com/shorts/${esc(id)}" target="_blank" rel="noopener">${esc(meta.titles[id]?.[0]||id)}</a><b>+${fmt.format(n)}</b></li>`).join("")}</ol>`;
+}
+function card(key){
+  const meta=state.channels[key], P=state.points;
+  const h1=delta(P,key,H), h48=delta(P,key,48*H);
+  const last=[...P].reverse().find(p=>p.c[key]);
+  if(!h1)return `<section class="ch"><h2>${esc(meta.name)}</h2><div class="empty">Henüz ölçüm yok.</div></section>`;
+  const num=(label,x,full)=>`<div class="n"><span>${label}</span><b class="${x.d>0?"up":""}">+${fmt.format(x.d)}</b><i>${x.partial?`yalnız ${spanText(x.span)} ölçüldü`:full}</i></div>`;
+  return `<section class="ch"><h2>${esc(meta.name)} <small>${fmt.format(sum(last.c[key]))} toplam · ${Object.keys(last.c[key]).length} video</small></h2>
+  <div class="nums">${num("Son 60 dakika",h1,"tam saat")}${num("Son 48 saat",h48,"tam 48 saat")}</div>
+  ${chart(P,key)}
+  <h3>Son 60 dakikada en çok artan</h3>${topList(meta,h1.per)}
+  <h3>Son 48 saatte en çok artan</h3>${topList(meta,h48.per)}</section>`;
+}
+function render(){
+  const keys=Object.keys(state.channels);
+  const upd=state.updated?dm.format(state.updated*1000)+" TSİ":"—";
+  const age=state.updated?Math.round((Date.now()/1000-state.updated)/60):null;
+  app.innerHTML=`<div class="wrap"><div class="top"><div><h1>Canlı izlenme</h1>
+  <div class="sub">Son ölçüm ${upd}${age!==null?` · ${age} dk önce`:""} · GitHub her ~10 dakikada bir ölçer · sayfa her dakika yenilenir</div></div>
+  <button class="ghost" id="out">Çıkış</button></div>
+  <div class="tabs">${[6,24,48].map(h=>`<button data-w="${h}" class="${win===h?"on":""}">Grafik: son ${h} saat</button>`).join("")}</div>
+  <div class="grid">${keys.map(card).join("")}</div>
+  ${age!==null&&age>40?`<div class="note">Son ölçüm ${age} dakika önce. GitHub zamanlayıcısı bazen gecikir; uzun sürerse Actions sekmesine bakın.</div>`:""}
+  <div class="note" style="color:var(--mute)">Rakamlar YouTube'un herkese açık izlenme sayaçlarından gelir; Studio'daki canlı sayıdan birkaç dakika geride olabilir.</div></div>`;
+  document.getElementById("out").onclick=()=>{store("canli-pw",null);state=null;pw=null;loginView();};
+  document.querySelectorAll("[data-w]").forEach(b=>b.onclick=()=>{win=Number(b.dataset.w);render();});
+}
+setInterval(async()=>{if(!pw||document.hidden)return;try{state=await fetchData(pw);render();}catch{}},60_000);
+(async()=>{const saved=load("canli-pw");if(!saved)return loginView();
+  try{state=await fetchData(saved);pw=saved;render();}catch(e){store("canli-pw",null);loginView(e.message);}})();
+</script>
+</body>
+</html>
