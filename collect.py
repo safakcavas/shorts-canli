@@ -75,9 +75,32 @@ def channel_videos(ch):
         for v in get("https://www.googleapis.com/youtube/v3/videos?" + urllib.parse.urlencode(q), tok).get("items", []):
             if v["status"].get("privacyStatus") != "public":
                 continue
+            st = v["statistics"]
             videos[v["id"]] = {"t": v["snippet"]["title"], "p": v["snippet"]["publishedAt"],
-                               "v": int(v["statistics"].get("viewCount", 0))}
+                               "v": int(st.get("viewCount", 0)), "l": int(st.get("likeCount", 0)),
+                               "c": int(st.get("commentCount", 0))}
     return videos, int(info["statistics"].get("subscriberCount", 0))
+
+
+def analytics(ch):
+    """Son 28 gunun YouTube Analytics ozeti (veri 1-2 gun geriden gelir)."""
+    import datetime
+    tok = access_token(env(ch["secret"]))
+    end = datetime.date.today()
+    start = end - datetime.timedelta(days=28)
+    base = {"ids": "channel==MINE", "startDate": str(start), "endDate": str(end)}
+
+    def rep(**q):
+        r = get("https://youtubeanalytics.googleapis.com/v2/reports?" + urllib.parse.urlencode({**base, **q}), tok)
+        cols = [c["name"] for c in r.get("columnHeaders", [])]
+        return [dict(zip(cols, row)) for row in r.get("rows", []) or []]
+
+    tot = rep(metrics="views,likes,comments,subscribersGained,subscribersLost,estimatedMinutesWatched,averageViewPercentage")
+    return {"from": str(start), "to": str(end),
+            "total": tot[0] if tot else {},
+            "daily": [[d["day"], d["views"]] for d in rep(dimensions="day", metrics="views", sort="day")],
+            "countries": [[d["country"], d["views"]] for d in rep(dimensions="country", metrics="views", sort="-views", maxResults=10)],
+            "at": int(time.time())}
 
 
 def thin(points, now):
@@ -115,7 +138,13 @@ def main():
         meta["name"], meta["subs"] = ch["name"], subs
         for vid, v in videos.items():
             meta["titles"][vid] = [v["t"], v["p"]]
+        meta["stats"] = {vid: [v["l"], v["c"]] for vid, v in videos.items()}
         point["c"][ch["key"]] = {vid: v["v"] for vid, v in videos.items()}
+        if now - meta.get("analytics", {}).get("at", 0) >= HOUR:
+            try:
+                meta["analytics"] = analytics(ch)
+            except Exception as e:
+                print(ch["name"], "Analytics HATA:", e)
         print(ch["name"], len(videos), "video,", sum(v["v"] for v in videos.values()), "izlenme")
     if not point["c"]:
         sys.exit("Hicbir kanal okunamadi")

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>Canlı izlenme</title>
+<title>İzlenme paneli</title>
 <style>
 :root{--bg:#0b1018;--card:#131b27;--line:#223044;--text:#e8eef6;--mute:#8a9bb2;--acc:#3ddc97;--blue:#61b0ff;--warn:#f5b84a}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
@@ -35,6 +35,14 @@ li b{color:var(--acc);white-space:nowrap}.empty{color:var(--mute);font-size:13px
 .note{color:var(--warn);font-size:12px;margin-top:18px}
 .tabs{display:flex;gap:6px;margin:0 0 16px}.tabs button{background:#0e1520;color:var(--mute);border:1px solid var(--line);padding:7px 12px;font-size:13px}
 .tabs button.on{background:var(--acc);color:#05261a;border-color:var(--acc)}
+.nav{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:0 0 18px}.nav button{background:none;color:var(--mute);border-radius:0;padding:10px 14px;border-bottom:2px solid transparent}
+.nav button.on{color:var(--text);border-bottom-color:var(--acc)}
+.nums4{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{color:var(--mute);font-weight:600;cursor:pointer;user-select:none}th:first-child,td:first-child{text-align:left;white-space:normal}
+td a{color:var(--text);text-decoration:none}td a:hover{color:var(--blue)}td .up{color:var(--acc)}
+.ctry{display:grid;grid-template-columns:44px 1fr 70px;gap:8px;align-items:center;font-size:13px;padding:3px 0}.bar{height:8px;background:#0e1520;border-radius:4px;overflow:hidden}.bar i{display:block;height:100%;background:var(--blue)}
+select{background:#0e1520;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:7px 10px;font-size:13px}
 </style>
 </head>
 <body>
@@ -65,7 +73,7 @@ async function fetchData(password){
 }
 
 function loginView(msg=""){
-  app.innerHTML=`<form class="login" id="f"><h1>Canlı izlenme</h1><p>Shorts kanalları · son 60 dakika ve son 48 saat</p>
+  app.innerHTML=`<form class="login" id="f"><h1>İzlenme paneli</h1><p>One Tiny Detail · Floor 47 · Schattenmärchen</p>
   <input type="password" id="p" placeholder="Şifre" autocomplete="current-password" autofocus>
   <label class="rem"><input type="checkbox" id="r" checked> Bu cihazda hatırla</label>
   <button>Gir</button><div class="err">${esc(msg)}</div></form>`;
@@ -123,19 +131,66 @@ function card(key){
   <h3>Son 60 dakikada en çok artan</h3>${topList(meta,h1.per)}
   <h3>Son 48 saatte en çok artan</h3>${topList(meta,h48.per)}</section>`;
 }
+let tab=load("canli-tab")||"live", vch=null, vsort="d48";
+const COUNTRY=new Intl.DisplayNames(["tr"],{type:"region"});
+const pct=n=>"%"+(Math.round(n*10)/10).toLocaleString("tr-TR");
+function analyticsCard(key){
+  const m=state.channels[key], a=m.analytics;
+  if(!a||!a.total||a.total.views===undefined)return `<section class="ch"><h2>${esc(m.name)}</h2><div class="empty">Analytics verisi henüz yok.</div></section>`;
+  const t=a.total, net=(t.subscribersGained||0)-(t.subscribersLost||0);
+  const n=(label,val,sub="")=>`<div class="n"><span>${label}</span><b>${val}</b>${sub?`<i>${sub}</i>`:""}</div>`;
+  const days=a.daily||[], max=Math.max(1,...days.map(d=>d[1])), W=300, bw=W/Math.max(1,days.length);
+  const bars=days.map(([d,v],i)=>{const h=v/max*110;return `<rect x="${(i*bw+0.5).toFixed(2)}" y="${(115-h).toFixed(2)}" width="${Math.max(1,bw-1).toFixed(2)}" height="${h.toFixed(2)}" rx="1" fill="#61b0ff"><title>${d} · ${fmt.format(v)}</title></rect>`}).join("");
+  const ct=a.countries||[], cmax=Math.max(1,...ct.map(c=>c[1])), ctot=t.views||1;
+  let cname=c=>{try{return COUNTRY.of(c)}catch{return c}};
+  return `<section class="ch"><h2>${esc(m.name)} <small>${a.from} – ${a.to}</small></h2>
+  <div class="nums4">${n("İzlenme",fmt.format(t.views))}${n("İzlenme süresi",fmt.format(Math.round((t.estimatedMinutesWatched||0)/60))+" sa")}
+  ${n("Ort. izlenen",pct(t.averageViewPercentage||0))}${n("Beğeni",fmt.format(t.likes||0),fmt.format(t.comments||0)+" yorum")}
+  ${n("Abone",(net>=0?"+":"")+fmt.format(net),`+${fmt.format(t.subscribersGained||0)} / −${fmt.format(t.subscribersLost||0)} · toplam ${fmt.format(m.subs||0)}`)}</div>
+  ${days.length?`<svg viewBox="0 0 300 120" preserveAspectRatio="none">${bars}<line x1="0" x2="300" y1="115" y2="115" stroke="#223044"/></svg>
+  <div class="axis"><span>${days[0][0]}</span><span>günlük izlenme · en yüksek ${fmt.format(max)}</span><span>${days.at(-1)[0]}</span></div>`:""}
+  <h3>Ülkeler</h3>${ct.map(([c,v])=>`<div class="ctry"><span>${esc(c)}</span><div class="bar" title="${esc(cname(c))}"><i style="width:${(v/cmax*100).toFixed(1)}%"></i></div><span style="text-align:right">${pct(v/ctot*100)}</span></div>`).join("")||`<div class="empty">Yok</div>`}
+  <div class="note" style="color:var(--mute)">YouTube Analytics verisi 1–2 gün geriden gelir · güncellendi ${dm.format(a.at*1000)}</div></section>`;
+}
+function videosView(){
+  const keys=Object.keys(state.channels); if(!vch||!keys.includes(vch))vch=keys[0];
+  const m=state.channels[vch], P=state.points, last=[...P].reverse().find(p=>p.c[vch]);
+  if(!last)return `<div class="empty">Ölçüm yok.</div>`;
+  const d1=delta(P,vch,H), d48=delta(P,vch,48*H);
+  const g1=Object.fromEntries(d1.per), g48=Object.fromEntries(d48.per);
+  const rows=Object.entries(last.c[vch]).map(([id,v])=>({id,t:m.titles[id]?.[0]||id,p:m.titles[id]?.[1]||"",v,l:m.stats?.[id]?.[0]??0,c:m.stats?.[id]?.[1]??0,d1:g1[id]||0,d48:g48[id]||0}));
+  const cols=[["t","Video"],["p","Yayın"],["v","İzlenme"],["d1","Son 60 dk"],["d48","Son 48 sa"],["l","Beğeni"],["c","Yorum"]];
+  rows.sort((a,b)=>vsort==="t"?a.t.localeCompare(b.t,"tr"):vsort==="p"?b.p.localeCompare(a.p):b[vsort]-a[vsort]);
+  const pd=s=>s?new Intl.DateTimeFormat("tr-TR",{timeZone:"Europe/Istanbul",day:"numeric",month:"short"}).format(Date.parse(s)):"—";
+  return `<div style="display:flex;gap:10px;align-items:center;margin-bottom:12px"><select id="vch">${keys.map(k=>`<option value="${k}" ${k===vch?"selected":""}>${esc(state.channels[k].name)}</option>`).join("")}</select>
+  <span class="sub" style="margin:0">${rows.length} herkese açık video · başlığa tıklayarak sırala${d48.partial?` · 48 saat için ölçüm süresi: ${spanText(d48.span)}`:""}</span></div>
+  <div class="ch" style="padding:6px 14px;overflow-x:auto"><table><thead><tr>${cols.map(([k,l])=>`<th data-s="${k}">${l}${vsort===k?" ▾":""}</th>`).join("")}</tr></thead><tbody>
+  ${rows.map(r=>`<tr><td><a href="https://youtube.com/shorts/${esc(r.id)}" target="_blank" rel="noopener">${esc(r.t)}</a></td><td>${pd(r.p)}</td><td>${fmt.format(r.v)}</td>
+  <td>${r.d1?`<span class="up">+${fmt.format(r.d1)}</span>`:"—"}</td><td>${r.d48?`<span class="up">+${fmt.format(r.d48)}</span>`:"—"}</td><td>${fmt.format(r.l)}</td><td>${fmt.format(r.c)}</td></tr>`).join("")}
+  </tbody></table></div>`;
+}
 function render(){
   const keys=Object.keys(state.channels);
   const upd=state.updated?dm.format(state.updated*1000)+" TSİ":"—";
   const age=state.updated?Math.round((Date.now()/1000-state.updated)/60):null;
-  app.innerHTML=`<div class="wrap"><div class="top"><div><h1>Canlı izlenme</h1>
+  const tabs=[["live","Canlı"],["channels","Kanallar · 28 gün"],["videos","Videolar"]];
+  let body="";
+  if(tab==="live")body=`<div class="tabs">${[6,24,48].map(h=>`<button data-w="${h}" class="${win===h?"on":""}">Grafik: son ${h} saat</button>`).join("")}</div>
+  <div class="grid">${keys.map(card).join("")}</div>
+  <div class="note" style="color:var(--mute)">Rakamlar YouTube'un herkese açık izlenme sayaçlarından gelir; Studio'daki canlı sayıdan birkaç dakika geride olabilir.</div>`;
+  else if(tab==="channels")body=`<div class="grid">${keys.map(analyticsCard).join("")}</div>`;
+  else body=videosView();
+  app.innerHTML=`<div class="wrap"><div class="top"><div><h1>İzlenme paneli</h1>
   <div class="sub">Son ölçüm ${upd}${age!==null?` · ${age} dk önce`:""} · GitHub her ~10 dakikada bir ölçer · sayfa her dakika yenilenir</div></div>
   <button class="ghost" id="out">Çıkış</button></div>
-  <div class="tabs">${[6,24,48].map(h=>`<button data-w="${h}" class="${win===h?"on":""}">Grafik: son ${h} saat</button>`).join("")}</div>
-  <div class="grid">${keys.map(card).join("")}</div>
-  ${age!==null&&age>40?`<div class="note">Son ölçüm ${age} dakika önce. GitHub zamanlayıcısı bazen gecikir; uzun sürerse Actions sekmesine bakın.</div>`:""}
-  <div class="note" style="color:var(--mute)">Rakamlar YouTube'un herkese açık izlenme sayaçlarından gelir; Studio'daki canlı sayıdan birkaç dakika geride olabilir.</div></div>`;
+  <div class="nav">${tabs.map(([k,l])=>`<button data-tab="${k}" class="${tab===k?"on":""}">${l}</button>`).join("")}</div>
+  ${body}
+  ${age!==null&&age>40?`<div class="note">Son ölçüm ${age} dakika önce. GitHub zamanlayıcısı bazen gecikir; uzun sürerse Actions sekmesine bakın.</div>`:""}</div>`;
   document.getElementById("out").onclick=()=>{store("canli-pw",null);state=null;pw=null;loginView();};
   document.querySelectorAll("[data-w]").forEach(b=>b.onclick=()=>{win=Number(b.dataset.w);render();});
+  document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{tab=b.dataset.tab;store("canli-tab",tab);render();});
+  document.querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>{vsort=b.dataset.s;render();});
+  const sel=document.getElementById("vch");if(sel)sel.onchange=()=>{vch=sel.value;render();};
 }
 setInterval(async()=>{if(!pw||document.hidden)return;try{state=await fetchData(pw);render();}catch{}},60_000);
 (async()=>{const saved=load("canli-pw");if(!saved)return loginView();
