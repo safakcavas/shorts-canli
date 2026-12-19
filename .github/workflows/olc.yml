@@ -1,0 +1,49 @@
+name: Canli olcum
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: olcum
+  cancel-in-progress: false
+
+jobs:
+  olc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Veri dalini al
+        run: |
+          git fetch origin data || true
+          mkdir -p data
+          git show origin/data:data.enc > data/data.enc 2>/dev/null || rm -f data/data.enc
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install --quiet cryptography
+      - name: Olc
+        env:
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          RT_ONETINY: ${{ secrets.RT_ONETINY }}
+          RT_FLOOR47: ${{ secrets.RT_FLOOR47 }}
+          RT_SCHATTEN: ${{ secrets.RT_SCHATTEN }}
+          PAGE_PASSWORD: ${{ secrets.PAGE_PASSWORD }}
+        run: python collect.py data/data.enc
+      - name: Veri dalina yaz
+        run: |
+          cp data/data.enc /tmp/data.enc
+          git config user.name "olcum-bot"
+          git config user.email "olcum-bot@users.noreply.github.com"
+          git checkout --orphan tmp-data
+          git rm -rf --quiet . || true
+          cp /tmp/data.enc data.enc
+          git add data.enc
+          git commit --quiet -m "olcum $(date -u +%FT%TZ)"
+          git push --force origin tmp-data:data
